@@ -1,141 +1,108 @@
-# Flujos de Usuario — SaludYa
+# Decisiones Técnicas (ADR) — SaludYa
 
-## Flujo del Paciente
-
-### 1. Registro e inicio de sesión
-
-```
-Accede a /login
-    │
-    ├─► ¿Tiene cuenta?
-    │         │ NO
-    │         ▼
-    │   Hace clic en "Registrarse" → /register
-    │   Ingresa: nombre, email, contraseña, rol
-    │   POST /api/users/register
-    │   Redirige a /login con mensaje de éxito
-    │
-    │ SÍ
-    ▼
-Ingresa email + contraseña
-POST /api/auth/login
-    │
-    ├─► Error → muestra mensaje de credenciales inválidas
-    │
-    └─► Éxito → guarda JWT en localStorage
-                 Navega a /home/perfil
-```
+Este documento registra las decisiones arquitectónicas y tecnológicas tomadas durante el desarrollo del proyecto, con su justificación.
 
 ---
 
-### 2. Consulta y actualización de perfil
+## ADR-01: Lenguaje de programación — TypeScript
 
-```
-/home/perfil
-    │
-    ▼
-ngOnInit: extrae ID del JWT → GET /api/users/:id
-    │
-Muestra formulario con: nombre, email, documento, teléfono
-    │
-Usuario edita campos → clic en "Actualizar"
-    │
-Validación: todos los campos requeridos
-    │
-PUT /api/users/:id
-    │
-    ├─► Error → muestra mensaje de error
-    └─► Éxito → muestra "Datos actualizados correctamente" por 3s
-```
+**Decisión:** Usar TypeScript como lenguaje principal en frontend y backend.
+
+**Justificación:**
+- Tipado estático que permite detectar errores en tiempo de compilación antes del despliegue.
+- Soporte nativo en Angular y NestJS, los frameworks seleccionados.
+- Facilita el mantenimiento y la refactorización del código al escalar el proyecto.
+- Mejora la documentación implícita del código mediante interfaces y tipos.
 
 ---
 
-### 3. Agendar una cita
+## ADR-02: Framework de frontend — Angular 21
 
-```
-/home/agendar
-    │
-Usuario selecciona:
-  - Especialidad (Odontología / Periodoncia / General)
-  - Fecha
-  - Observaciones (opcional)
-    │
-Clic en "Buscar disponibilidad"
-    │
-Sistema genera horarios disponibles 7AM-6PM
-con médico y sede asignados a esa especialidad
-    │
-Usuario selecciona un horario
-    │
-POST /api/appointments
-    │
-    ├─► Error → "Error de conexión: No se pudo persistir la cita"
-    └─► Éxito → "¡Cita agendada con éxito en SaludYa!"
-                 Formulario se limpia después de 2s
-```
+**Decisión:** Desarrollar el frontend con Angular en su versión 21.
+
+**Justificación:**
+- Arquitectura basada en componentes standalone con TypeScript nativo.
+- Sistema de inyección de dependencias robusto para servicios singleton.
+- HttpClient integrado con soporte para interceptores (útil para inyección automática del JWT).
+- Angular Router con guards para protección declarativa de rutas.
+- Ecosistema maduro con documentación extensa.
 
 ---
 
-### 4. Gestionar citas (Mis Citas)
+## ADR-03: Framework de backend — NestJS
 
-```
-/home/citas
-    │
-ngOnInit: GET /api/appointments
-    │
-Sistema clasifica citas por estado:
-  - Pendientes (fecha futura)
-  - Completadas (fecha ya pasó → actualización automática)
-  - Canceladas
-    │
-    ├─► Buscar: filtra en tiempo real por especialidad o médico
-    │
-    ├─► Ver detalle: muestra modal con información completa
-    │
-    ├─► Cancelar cita (solo Pendientes):
-    │       Confirmación → PUT /api/appointments/:id { estado: 'Cancelada' }
-    │       Recarga la lista
-    │
-    └─► Reagendar cita (solo Pendientes):
-            Usuario selecciona nueva fecha y hora
-            Validaciones: fecha no pasada, hora 7AM-6PM
-            PUT /api/appointments/:id { fecha, hora, estado: 'Pendiente' }
-            Toast de éxito → recarga la lista
-```
+**Decisión:** Desarrollar el backend con NestJS.
+
+**Justificación:**
+- Arquitectura modular que separa claramente `auth`, `users` y `appointments`.
+- Integración nativa con TypeORM, Passport y Swagger.
+- Decoradores que simplifican la definición de controladores y guards.
+- Sigue convenciones similares a Angular (inyección de dependencias, módulos), lo que reduce la curva de aprendizaje para el equipo.
 
 ---
 
-## Flujo del Médico
+## ADR-04: Base de datos — PostgreSQL + TypeORM
 
-```
-Login con rol 'medico'
-    │
-JWT contiene { sub: id, rol: 'medico' }
-    │
-SidebarComponent muestra opción "Citas Médico"
-    │
-/home/citas-medico
-    │
-Visualiza lista de citas asignadas:
-  - Nombre del paciente
-  - Especialidad, fecha, hora, sede
-  - Estado (Confirmada / Pendiente / Cancelada)
-```
+**Decisión:** Usar PostgreSQL como sistema de gestión de base de datos, con TypeORM como ORM.
 
-> **Nota:** Actualmente la vista del médico muestra datos estáticos de demostración. La integración con el backend está pendiente de implementación.
+**Justificación:**
+- PostgreSQL ofrece robustez, soporte para transacciones ACID y manejo eficiente de datos relacionales.
+- TypeORM permite definir entidades como clases TypeScript, generando las tablas automáticamente con `synchronize: true` en desarrollo.
+- Ampliamente soportado en plataformas de despliegue cloud (Render, Railway, Supabase).
 
 ---
 
-## Flujo de cierre de sesión
+## ADR-05: Autenticación — JWT con Passport.js
 
-```
-Usuario hace clic en "Cerrar sesión" (Sidebar)
-    │
-AuthService.logout()
-    │
-Elimina 'token' de localStorage
-    │
-Router navega a /login
-    │
-AuthGuard bloquea el acceso a /home si se intenta regresar
-```
+**Decisión:** Implementar autenticación con JSON Web Tokens, manejados mediante la estrategia Passport-JWT en NestJS.
+
+**Justificación:**
+- JWT es stateless: el servidor no necesita almacenar sesiones, lo que facilita el escalado horizontal.
+- El payload del token incluye el `id` y el `rol` del usuario, permitiendo autorización basada en roles sin consultas adicionales a la base de datos.
+- Passport-JWT es el estándar en el ecosistema NestJS y tiene soporte oficial.
+
+**Nota:** Las contraseñas se hashean con **bcrypt** antes de almacenarse, usando un salt factor de 10.
+
+---
+
+## ADR-06: Componentes standalone (Angular)
+
+**Decisión:** Usar componentes standalone en lugar del patrón tradicional NgModule.
+
+**Justificación:**
+- Introducido como estándar en Angular 17+, reduce el boilerplate al eliminar los archivos de módulo.
+- Cada componente declara sus propias dependencias (imports), mejorando el tree-shaking en producción.
+- Facilita la carga lazy de rutas con `loadComponent()`, optimizando el tiempo de carga inicial.
+
+---
+
+## ADR-07: ChangeDetection.OnPush en componentes de listas
+
+**Decisión:** Usar `ChangeDetectionStrategy.OnPush` en `CitasComponent`.
+
+**Justificación:**
+- Las listas de citas pueden contener muchos elementos. Con la estrategia por defecto, Angular re-renderiza el componente en cada evento del DOM.
+- Con `OnPush`, Angular solo re-renderiza cuando cambia una referencia de objeto (`@Input`) o se dispara `cdr.detectChanges()` manualmente.
+- Se combinó con llamadas explícitas a `ChangeDetectorRef.detectChanges()` después de cada operación asíncrona.
+
+---
+
+## ADR-08: Despliegue — Render (backend) + Docker/Nginx (frontend)
+
+**Decisión:** Desplegar el backend en Render y el frontend en un contenedor Docker con Nginx.
+
+**Justificación:**
+- **Render** ofrece despliegue gratuito para aplicaciones Node.js con conexión a PostgreSQL administrado, adecuado para el contexto académico del proyecto.
+- **Docker + Nginx** para el frontend permite un despliegue reproducible y ligero: la imagen de Nginx sirve los archivos estáticos compilados de Angular con mínimo overhead.
+- El Dockerfile usa multi-stage build: primera etapa compila con Node, segunda etapa sirve con Nginx Alpine, reduciendo el tamaño final de la imagen.
+
+---
+
+## ADR-09: Notificaciones visuales — BehaviorSubject vs Signal
+
+**Decisión:** Usar `BehaviorSubject` de RxJS para el `ToastService` en lugar de Angular Signals.
+
+**Justificación:**
+- El patrón BehaviorSubject + Observable es más familiar en la versión de Angular utilizada (21).
+- El componente `ToastComponent` se suscribe al observable y reacciona a los cambios de estado.
+- Signals de Angular están disponibles pero se reservaron para futuros refactors cuando el equipo tenga más experiencia con ellos.
